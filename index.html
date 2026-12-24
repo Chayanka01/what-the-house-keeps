@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070605">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<!-- HOSTING: on the standalone site src/ui/install.js adds <link rel="manifest" href="manifest.webmanifest"> (not inside the Claude artifact) -->
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>What the House Keeps</title>
+<meta name="claude:search" content="A first-person co-op horror game for two phones. Two players explore a misty tea-estate bungalow on a monsoon night together, solving puzzles and hiding from a figure that walks the house. Dark, cinematic 3D with simple touch controls.">
+<script>
+  // PERF: the minified three.js build (675 KB instead of 1.3 MB); ?dev=1 keeps the readable one for debugging.
+  (function () {
+    var dev = /[?&]dev=1\b/.test(location.search), m = document.createElement('script');
+    m.type = 'importmap';
+    m.textContent = JSON.stringify({ imports: { three: './vendor/three/three.module' + (dev ? '' : '.min') + '.js', 'three/addons/': './vendor/three/addons/' } });
+    document.currentScript.after(m);
+    var l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './vendor/three/three.module' + (dev ? '' : '.min') + '.js';
+    m.after(l);   // start the biggest file at once instead of after main.js and its imports were parsed
+  })();
+</script>
+<link rel="stylesheet" href="src/ui/ui.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+  #loader { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 45%, #15110d 0%, #070605 70%); color: #e9dfcc; transition: opacity 1.2s ease;
+    font-family: 'Cormorant', 'Iowan Old Style', Palatino, Georgia, serif; }
+  #loader.gone { opacity: 0; pointer-events: none; }
+  #loader .t { font-family: 'Fell', 'Cormorant', Georgia, serif; font-size: clamp(28px, 7vh + 1vw, 60px); letter-spacing: .02em; text-shadow: 0 2px 30px #000; }
+  #loader .bar { width: min(46vw, 420px); height: 1px; background: rgba(233,223,204,.12); margin-top: 5vh; position: relative; overflow: hidden; }
+  #loader .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, rgba(196,154,92,.2), #c49a5c); box-shadow: 0 0 10px #c49a5c; transition: width .35s ease; }
+  #loader .s { margin-top: 2.2vh; font-style: italic; font-size: 16px; color: rgba(233,223,204,.55); min-height: 1.3em; letter-spacing: .03em; }
+  #loader .p { margin-top: .8vh; font-size: 12px; letter-spacing: .3em; color: rgba(233,223,204,.3); }
+  #loader .err { margin-top: 3vh; max-width: 70vw; font-size: 14px; color: #d98c7a; text-align: center; white-space: pre-wrap; }
+  #loader .flicker { animation: lf 7s infinite; }
+  @keyframes lf { 0%, 41%, 44%, 100% { opacity: 1 } 42% { opacity: .55 } 43% { opacity: .9 } 43.5% { opacity: .4 } }
+  #rotate { position: fixed; inset: 0; z-index: 300; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+    background: #070605; color: #e9dfcc; font-family: 'Cormorant', Georgia, serif; text-align: center; padding: 0 12vw; }
+  #rotate svg { width: 74px; height: 74px; opacity: .8; animation: rot 2.6s ease-in-out infinite; }
+  #rotate .r1 { font-family: 'Fell', Georgia, serif; font-size: 26px; }
+  #rotate .r2 { font-style: italic; font-size: 17px; color: rgba(233,223,204,.6); }
+  @keyframes rot { 0%, 30% { transform: rotate(0) } 60%, 100% { transform: rotate(-90deg) } }
+  @media (orientation: portrait) and (max-width: 900px) { #rotate { display: flex; } }
+</style>
+<script>
+  // Dev shim: only on a local server or with ?shim=1. main.js imports dev/claude-shim.js when this is set.
+  (function () {
+    var h = location.hostname, q = new URLSearchParams(location.search);
+    window.__WTHK_SHIM = (h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || q.has('shim')) && !q.has('noshim') && q.get('transport') !== 'peer';
+  })();
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="ui"></div>
+<div id="loader">
+  <div class="t flicker">What the House Keeps</div>
+  <div class="bar"><i></i></div>
+  <div class="s">Opening the gate…</div>
+  <div class="p">0%</div>
+</div>
+<div id="rotate">
+  <svg viewBox="0 0 64 64" fill="none" stroke="#e9dfcc" stroke-width="2"><rect x="20" y="6" width="24" height="52" rx="4"/><circle cx="32" cy="51" r="2"/></svg>
+  <div class="r1">Turn your phone sideways</div>
+  <div class="r2">The house is wider than it looks.</div>
+</div>
+<script>
+  (function () {
+    var L = document.getElementById('loader'), bar = L.querySelector('.bar i'), s = L.querySelector('.s'), p = L.querySelector('.p');
+    window.__loader = {
+      set: function (v, text) { v = Math.max(0, Math.min(1, v)); bar.style.width = (v * 100).toFixed(1) + '%'; p.textContent = Math.round(v * 100) + '%'; if (text) s.textContent = text; },
+      done: function () { this.set(1); setTimeout(function () { L.classList.add('gone'); setTimeout(function () { L.remove(); }, 1300); }, 250); },
+      error: function (msg) { var e = document.createElement('div'); e.className = 'err'; e.textContent = 'The house would not open.\n' + msg; L.appendChild(e); },
+    };
+    window.__loader.set(0.02);
+    window.addEventListener('error', function (ev) { if (document.getElementById('loader') && !L.classList.contains('gone') && ev && ev.message && /import|module|Unexpected|SyntaxError/.test(ev.message)) window.__loader.error(ev.message); });
+  })();
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
